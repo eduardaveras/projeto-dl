@@ -7,7 +7,7 @@ Projeto da disciplina de Deep Learning
 
 ## 1. Ideia geral
 
-Identificar qual das minhas gatas aparece numa câmera fixa ("Gata Branca", "Gata com Bolinhas Pretas" ou "Vazio") usando apenas **20–30 imagens por classe**.
+Identificar qual das minhas gatas aparece numa câmera fixa ("Gata Branca", "Gata com Bolinhas Pretas" ou "Vazio") usando apenas **23 imagens por classe**.
 
 O problema é de **reconhecimento de indivíduos** (distinguir dois animais da mesma espécie), não de classificação genérica. Por isso, o projeto compara como diferentes backbones pré-treinados e diferentes níveis de especialização se comportam quando os dados são escassos.
 
@@ -20,7 +20,7 @@ O problema é de **reconhecimento de indivíduos** (distinguir dois animais da m
 - **H1:** Com muitos dados (Pets completo), o full fine-tuning é o melhor regime. Com poucos dados (Pets few-shot e gatas), o linear probing passa a ganhar.
 - **H2:** No full fine-tuning com k muito pequeno, as CNNs (ResNet18, MobileNetV2) sofrem menos overfitting que o ViT, por causa do viés indutivo convolucional.
 - **H3:** No linear probing, o ViT-S/DINOv2 supera as CNNs, porque suas features congeladas já separam bem instâncias parecidas.
-- **H4 (qualitativa):** Com câmera fixa, parte dos acertos pode vir de atalhos (fundo, posição, iluminação). O Grad-CAM e os mapas de atenção devem revelar isso.
+- **H4 (qualitativa):** Com câmera fixa, parte dos acertos pode vir de atalhos (fundo, posição, iluminação). O Grad-CAM deve revelar isso.
 
 ---
 
@@ -50,14 +50,13 @@ Os mesmos 3 modelos × 3 regimes, com k ∈ {5, 10, 20, 30} imagens por classe s
 
 ### Etapa 3: Inovação, as gatas
 
-1. **Coleta:** vários dias e horários diferentes, com frames espaçados (nada de sequências quase idênticas). Organização: `data/gatinhas/<sessao>/<classe>/img.jpg`.
-2. **Divisão: leave-one-session-out.** Cada fold testa numa sessão que o modelo nunca viu. A pergunta respondida é: *o modelo reconhece a gata num dia novo?*
-3. **Treino:** o mesmo código do Pets, trocando só o dataset (cabeça com 3 saídas) e com várias seeds.
-4. **Avaliação:** métricas por classe (principalmente Gata Branca vs. Bolinhas), gap de generalização e Grad-CAM e mapas de atenção.
+1. **Coleta:** 6 sessões (dias 15 a 20/10) de uma câmera fixa, de dia, de noite (lâmpada) e no infravermelho. Uma foto por visita da gata, com pelo menos ~40 min entre fotos da mesma classe no mesmo dia. 23 fotos por classe, 69 no total. O `prepare_gatinhas.py` recorta a região da tigela (520×520) a partir dos frames escolhidos em `data/gatinhas_raw/<sessao>/selecao.csv` e salva em `data/gatinhas/<sessao>/<classe>/`.
+2. **Divisão: leave-one-session-out.** Cada sessão vira teste uma vez, e o modelo treina nas outras 5. A pergunta respondida é: *o modelo reconhece a gata num dia novo?* (com a luz de fora, a manta do sofá e os objetos do chão diferentes). A medida principal junta as 69 previsões, cada foto prevista uma vez por um modelo que não a viu, com intervalo de Wilson (95%).
+3. **Treino:** a mesma receita da etapa 2 (1000 passos, sem validação), cabeça com 3 saídas, 1 seed. Aumento de dados com recorte de pelo menos 50% da área (a gata é pequena e às vezes fica na borda) e avaliação só redimensionando, sem recorte central.
+4. **Curva de escassez:** o mesmo protocolo com só k ∈ {1, 2, 3, 5, 10} fotos por classe (sorteio aninhado), para ver com quantas fotos já funciona.
+5. **Grad-CAM:** ResNet18 linear, MobileNetV2 parcial e DINOv2 completo retreinados por sessão, salvando os modelos; cada foto é explicada pelo modelo que não a viu.
 
-**De onde parte o modelo das gatas?**
-- **A (principal):** direto dos pesos ImageNet/DINOv2, os mesmos de partida do Pets. A comparação fica limpa, porque só muda o dataset.
-- **B (extra, se der tempo):** ImageNet → Pets → gatas. *Aprender raças antes ajuda a reconhecer indivíduos?* Pode ajudar (features de gato) ou atrapalhar (a rede aprendeu a ignorar diferenças dentro de uma raça). Para deixar essa porta aberta, os checkpoints do Pets são salvos já no baseline.
+O modelo das gatas parte direto dos pesos ImageNet/DINOv2, os mesmos de partida do Pets, para que só o dataset mude.
 
 ---
 
@@ -95,7 +94,7 @@ Em todos os regimes, a última camada é **substituída** por uma nova (37 saíd
 ### Protocolo experimental
 
 - **Divisões:** no Pets, o `trainval` é dividido em treino e validação, e o `test` é usado **só** no final. Nas gatas, a divisão é leave-one-session-out.
-- **Seeds:** 1 seed no baseline (Pets completo). 3 seeds nas etapas de escassez. Reportar média ± desvio.
+- **Seeds:** 1 seed no baseline (Pets completo), 3 seeds na escassez controlada (média ± desvio) e 1 seed nas gatas (as 6 sessões já são 6 treinos diferentes; incerteza pelo intervalo de Wilson).
 - **Logs:** métricas por época salvas em CSV (`results/csv/`) para análise em Pandas/Seaborn.
 - **Estatística:** teste pareado (Wilcoxon ou t pareado) entre configurações.
 
@@ -104,7 +103,7 @@ Em todos os regimes, a última camada é **substituída** por uma nova (37 saíd
 - Acurácia e **F1 macro**, além das métricas por classe nas gatas (a classe "Vazio" é fácil e infla a média).
 - Gap de generalização (acurácia de treino − acurácia de validação) como medida de overfitting.
 - Tempo de inferência (batch = 1, com warm-up, `torch.mps.synchronize()`, em MPS e CPU), nº de parâmetros e FLOPs.
-- Qualitativo: Grad-CAM (CNNs) e mapas de atenção (ViT).
+- Qualitativo: Grad-CAM (nas CNNs e no ViT).
 
 ---
 
@@ -158,6 +157,25 @@ Os resultados ficam marcados como `experiment = lr_alta` em `results/summary.csv
 - **H3 confirmada:** no linear, o DINOv2 fica 4 a 5 pontos à frente da melhor CNN em todo k, a mesma distância do Pets completo.
 - Com k=5, todos os regimes chegam a ~99% no treino; o que muda é o teste. O maior desvio entre seeds foi de 2,6 pontos.
 
+### Resultados das gatas (acurácia sobre as 69 fotos, %)
+
+| Backbone | Regime | k=1 | k=2 | k=3 | k=5 | k=10 | todas (~19) |
+|---|---|---|---|---|---|---|---|
+| ResNet18 | Linear | 87,0 | 92,8 | 94,2 | 94,2 | 95,7 | 97,1 |
+| | Parcial | 85,5 | 88,4 | 89,9 | 95,7 | 98,6 | 97,1 |
+| | Completo | 53,6 | 60,9 | 89,9 | 95,7 | 95,7 | 100,0 |
+| MobileNetV2 | Linear | 85,5 | 82,6 | 89,9 | 92,8 | 97,1 | 98,6 |
+| | Parcial | 65,2 | 81,2 | 92,8 | 97,1 | 100,0 | 100,0 |
+| | Completo | 49,3 | 73,9 | 89,9 | 97,1 | 100,0 | 100,0 |
+| ViT-S DINOv2 | Linear | 95,7 | 97,1 | 98,6 | 98,6 | 98,6 | 98,6 |
+| | Parcial | 95,7 | 100,0 | 98,6 | 97,1 | 98,6 | 100,0 |
+| | Completo | 78,3 | 78,3 | 94,2 | 98,6 | 100,0 | 97,1 |
+
+- **Com todas as fotos, todos ficam no teto** (0 a 2 erros em 69): os intervalos de Wilson se sobrepõem, então não dá para separar modelos nem regimes. A MobileNetV2 é a mais vantajosa por custo (~1,5–2 min por treino no linear/parcial, contra 6–18 min do DINOv2).
+- **Com poucas fotos, H1, H2 e H3 se repetem como no Pets:** com k=1, o completo cai para ~50% nas CNNs e ~78% no DINOv2, e o DINOv2 linear acerta 95,7% com uma foto por classe.
+- **Overfitting:** todos chegam a ~100% no treino; com k=1–2, o teste fica até ~50 pontos abaixo no completo das CNNs, e com k≥10 a distância cai para 0–4 pontos.
+- **Erros e Grad-CAM (H4):** os erros vêm da gata branca contra a parede branca, de gatas pequenas, de costas ou borradas. Os dois erros da ResNet18 linear olham para o sofá, e não para a gata; o erro do DINOv2 completo numa foto vazia (→ Bolas) olha exatamente para uns chinelos pretos no chão.
+
 ---
 
 ## 5. Estrutura do repositório
@@ -168,19 +186,26 @@ O código é construído **do zero e passo a passo**. As funções reutilizávei
 gatinhas-dl/
 ├── data/                    # datasets (ignorado pelo git)
 │   ├── oxford-iiit-pet/
-│   └── gatinhas/            # (a criar) <sessao>/<classe>/img.jpg
+│   ├── gatinhas_raw/        # frames originais + selecao.csv por sessão
+│   └── gatinhas/            # recortes: <sessao>/<classe>/videoframe_*.png
 ├── src/
 │   ├── check_env.py         # verifica o dispositivo (MPS) e o tamanho do dataset
 │   ├── data.py              # transforms, divisão treino/val/teste, DataLoaders
 │   ├── models.py            # backbone pré-treinado + cabeça nova + regime (o que congela)
 │   ├── train.py             # loop de treino/avaliação, CSV por época, checkpoint, teste
 │   ├── run_baseline.py      # roda as 9 combinações no Pets (no terminal)
-│   └── fewshot.py           # etapa 2: Pets com k imagens por classe (no terminal)
+│   ├── fewshot.py           # etapa 2: Pets com k imagens por classe (no terminal)
+│   ├── prepare_gatinhas.py  # etapa 3: recorta as fotos escolhidas das gatas
+│   ├── gatinhas.py          # etapa 3: leave-one-session-out com todas as fotos
+│   ├── gatinhas_k.py        # etapa 3: curva de escassez (k fotos por classe)
+│   ├── gradcam.py           # etapa 3: modelos por sessão + função do Grad-CAM
+│   └── progresso.py         # barras de progresso dos treinos da etapa 3
 ├── notebooks/
 │   ├── 01_baseline.ipynb    # dados, modelos e análise dos resultados do baseline
-│   └── 02_fewshot.ipynb     # análise da escassez controlada (curvas acurácia × k)
+│   ├── 02_fewshot.ipynb     # análise da escassez controlada (curvas acurácia × k)
+│   └── 03_gatinhas.ipynb    # gatas: acurácia, erros, curva de escassez, overfitting, Grad-CAM
 ├── checkpoints/             # modelos salvos (ignorado pelo git)
-└── results/                 # summary.csv, csv/ (por época), preds/ (teste), figures/, fewshot/
+└── results/                 # summary.csv, csv/, preds/, figures/, fewshot/, gatinhas/, gatinhas_k/, gradcam/
 ```
 
 ### Ambiente
@@ -216,6 +241,17 @@ env HF_HUB_OFFLINE=1 caffeinate -i venv/bin/python src/fewshot.py
 
 `HF_HUB_OFFLINE=1` usa os pesos do DINOv2 já baixados, sem consultar o Hugging Face. Também retoma de onde parou; os resultados vão para `results/fewshot/` e são analisados no notebook 02.
 
+### Rodar a etapa 3 (gatas)
+
+```bash
+env HF_HUB_OFFLINE=1 caffeinate -i -s venv/bin/python src/gatinhas.py     # todas as fotos (~5 h)
+env HF_HUB_OFFLINE=1 caffeinate -i -s venv/bin/python src/gradcam.py      # modelos do Grad-CAM (~2,5 h)
+env HF_HUB_OFFLINE=1 caffeinate -i -s venv/bin/python src/gatinhas_k.py   # curva de escassez (~20 h)
+venv/bin/python src/progresso.py --watch                                  # acompanha o progresso
+```
+
+Todos retomam de onde pararam. `caffeinate -i -s` mantém o Mac acordado mesmo com a tela apagada (no carregador). Os resultados vão para `results/gatinhas/`, `results/gradcam/` (modelos em `checkpoints/`) e `results/gatinhas_k/`, e são analisados no notebook 03.
+
 ---
 
 ## Referências
@@ -226,3 +262,6 @@ env HF_HUB_OFFLINE=1 caffeinate -i venv/bin/python src/fewshot.py
 - M. Oquab et al. *DINOv2: Learning Robust Visual Features without Supervision.* TMLR 2024.
 - S. Kornblith, J. Shlens, Q. V. Le. *Do Better ImageNet Models Transfer Better?* CVPR 2019.
 - O. M. Parkhi, A. Vedaldi, A. Zisserman, C. V. Jawahar. *Cats and Dogs.* CVPR 2012 (Oxford-IIIT Pet).
+- R. R. Selvaraju et al. *Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization.* ICCV 2017.
+- D. R. Roberts et al. *Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure.* Ecography 2017.
+- S. Beery, G. Van Horn, P. Perona. *Recognition in Terra Incognita.* ECCV 2018.
