@@ -8,3 +8,6 @@ __pycache__/
 checkpoints/
 relatorio/
 TODO.md
+
+# logs dos treinos noturnos
+*.log

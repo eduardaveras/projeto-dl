@@ -18,17 +18,31 @@ IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
 
-def get_transforms(train, img_size=224):
-    """Transforms de treino (com aumento de dados) ou de avaliação (determinística)."""
+def get_transforms(train, img_size=224, min_scale=0.08, center_crop=True):
+    """
+    Transforms de treino (com aumento de dados) ou de avaliação (determinística).
+
+    Os valores padrão são os do Pets (etapas 1 e 2). As gatas (etapa 3) usam
+    min_scale=0.5 e center_crop=False; ver GATINHAS_TRAIN_TF.
+    """
     normalize = transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD)
 
     if train:
         # A cada época, cada imagem vira uma versão diferente: um recorte aleatório
         # (área e proporção variáveis) redimensionado para img_size, às vezes espelhado.
         # Isso funciona como "mais dados" e reduz o overfitting.
+        # min_scale é a menor área do recorte, em fração da imagem (0.08 é o padrão do torchvision).
         return transforms.Compose([
-            transforms.RandomResizedCrop(img_size),
+            transforms.RandomResizedCrop(img_size, scale=(min_scale, 1.0)),
             transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            normalize,
+        ])
+
+    if not center_crop:
+        # Imagens já quadradas: só redimensiona, sem cortar as bordas.
+        return transforms.Compose([
+            transforms.Resize((img_size, img_size)),
             transforms.ToTensor(),
             normalize,
         ])
@@ -93,6 +107,13 @@ def subsample_per_class(subset, k, seed):
 
 
 GATINHAS_CLASSES = ("branca", "bolas", "vazio")
+
+# Transforms das gatas. A câmera é fixa e a gata ocupa uma parte pequena do recorte, às vezes
+# na borda. Recortes aleatórios pequenos (o padrão vai até 8% da área) muitas vezes pegariam
+# só o chão com o rótulo de uma gata, então o recorte cobre pelo menos metade da imagem.
+# Na avaliação, os recortes já são quadrados (520x520): basta redimensionar, sem cortar a borda.
+GATINHAS_TRAIN_TF = get_transforms(True, min_scale=0.5)
+GATINHAS_EVAL_TF = get_transforms(False, center_crop=False)
 
 
 def load_gatinhas(root="data"):

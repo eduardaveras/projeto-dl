@@ -37,6 +37,7 @@ def train_fewshot(backbone, regime, train_set, test_loader, num_classes, seed, d
     """
     Treina sem validação: com k imagens por classe, não há imagens sobrando para escolher a
     melhor época. Treina STEPS passos e avalia o modelo final, uma vez, no teste.
+    Devolve também o modelo treinado (o Grad-CAM da etapa 3 precisa dele).
     """
     set_seed(seed)
     model = build_model(backbone, num_classes, regime).to(device)
@@ -56,7 +57,7 @@ def train_fewshot(backbone, regime, train_set, test_loader, num_classes, seed, d
     train_time = time.time() - start
 
     test = evaluate(model, test_loader, criterion, device)
-    return pd.DataFrame(history), test, epochs * len(loader), train_time
+    return pd.DataFrame(history), test, epochs * len(loader), train_time, model
 
 
 def load_summary(path):
@@ -85,7 +86,7 @@ def main():
                 for r in REGIMES:
                     if (b, r, k, s) in done:
                         continue
-                    hist, test_m, steps, t = train_fewshot(b, r, sub, test_loader, len(classes), s, device)
+                    hist, test_m, steps, t, _ = train_fewshot(b, r, sub, test_loader, len(classes), s, device)
                     hist.to_csv(OUT / "csv" / f"{b}_{r}_k{k}_s{s}.csv", index=False)
                     rows.append({"backbone": b, "regime": r, "k": k, "seed": s,
                                  "test_acc": test_m["acc"], "test_f1": test_m["f1"],
