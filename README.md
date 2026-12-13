@@ -184,10 +184,10 @@ O código é construído **do zero e passo a passo**. As funções reutilizávei
 
 ```
 gatinhas-dl/
-├── data/                    # datasets (ignorado pelo git)
-│   ├── oxford-iiit-pet/
-│   ├── gatinhas_raw/        # frames originais + selecao.csv por sessão
-│   └── gatinhas/            # recortes: <sessao>/<classe>/videoframe_*.png
+├── data/                    # datasets (só data/gatinhas/ vai para o git)
+│   ├── oxford-iiit-pet/     # baixado automaticamente pelo código
+│   ├── gatinhas_raw/        # frames originais + selecao.csv por sessão (fora do git)
+│   └── gatinhas/            # recortes: <sessao>/<classe>/videoframe_*.png (no git)
 ├── src/
 │   ├── check_env.py         # verifica o dispositivo (MPS) e o tamanho do dataset
 │   ├── data.py              # transforms, divisão treino/val/teste, DataLoaders

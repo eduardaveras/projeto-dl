@@ -1,6 +1,8 @@
 venv/
 
 data/*
+# recortes das gatas (69 fotos, 8 MB), para rodar a etapa 3 sem a coleta
+!data/gatinhas/
 # !data/.gitkeep
 
 .DS_Store
